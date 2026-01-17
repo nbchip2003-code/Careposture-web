@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Posture Tracker | Dashboard</title>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", sans-serif;
+      background: #f4f7fb;
+      padding: 20px;
+    }
+
+    .header {
+      background: white;
+      padding: 15px 20px;
+      border-radius: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 10px 20px rgba(0,0,0,0.08);
+    }
+
+    .logout {
+      background: #e74c3c;
+      border: none;
+      color: white;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .card {
+      background: white;
+      margin-top: 20px;
+      padding: 20px;
+      border-radius: 14px;
+      box-shadow: 0 10px 20px rgba(0,0,0,0.08);
+    }
+
+    .status {
+      font-size: 20px;
+      font-weight: bold;
+    }
+
+    input[type=range] {
+      width: 100%;
+      margin-top: 10px;
+    }
+
+    .spine-box {
+      display: flex;
+      justify-content: center;
+      margin-top: 15px;
+    }
+
+    #spine {
+      width: 12px;
+      height: 130px;
+      background: green;
+      border-radius: 10px;
+      transform-origin: top;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+
+    th, td {
+      padding: 8px;
+      border-bottom: 1px solid #ddd;
+      text-align: center;
+    }
+
+    th {
+      background: #f0f3f8;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="header">
+  <h2 id="userInfo"></h2>
+  <button class="logout" onclick="logout()">Đăng xuất</button>
+</div>
+
+<!-- Trạng thái -->
+<div class="card">
+  <div class="status" id="status">Đúng tư thế ✅</div>
+  <p>Góc lưng: <b><span id="angle">175</span>°</b></p>
+  <input type="range" min="130" max="180" value="175" id="angleInput">
+</div>
+
+<!-- Thời gian -->
+<div class="card">
+  <h3>⏱ Thời gian hôm nay</h3>
+  <p>Đúng tư thế: <b id="goodTime">0</b> phút</p>
+  <p>Sai tư thế: <b id="badTime">0</b> phút</p>
+</div>
+
+<!-- Mô phỏng -->
+<div class="card">
+  <h3>🦴 Mô phỏng cột sống</h3>
+  <div class="spine-box">
+    <div id="spine"></div>
+  </div>
+</div>
+
+<!-- Biểu đồ -->
+<div class="card">
+  <h3>📈 Biểu đồ cải thiện theo ngày</h3>
+  <canvas id="postureChart"></canvas>
+</div>
+
+<!-- Lịch sử -->
+<div class="card">
+  <h3>📅 Lịch sử theo dõi</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Ngày</th>
+        <th>Đúng (phút)</th>
+        <th>Sai (phút)</th>
+      </tr>
+    </thead>
+    <tbody id="historyTable"></tbody>
+  </table>
+</div>
+
+<script>
+/* ===== ĐĂNG NHẬP ===== */
+const user = JSON.parse(localStorage.getItem("user"));
+if (!user) window.location.href = "login.html";
+document.getElementById("userInfo").textContent =
+  `Xin chào ${user.name} – ${user.role}`;
+
+/* ===== BIẾN ===== */
+let goodTime = 0;
+let badTime = 0;
+
+const angleInput = document.getElementById("angleInput");
+const angleText = document.getElementById("angle");
+const statusText = document.getElementById("status");
+const spine = document.getElementById("spine");
+
+/* ===== THEO DÕI TƯ THẾ ===== */
+angleInput.addEventListener("input", () => {
+  const angle = angleInput.value;
+  angleText.textContent = angle;
+
+  if (angle < 160) {
+    statusText.textContent = "Sai tư thế ❌";
+    statusText.style.color = "#e74c3c";
+    spine.style.background = "#e74c3c";
+    spine.style.transform = "rotate(15deg)";
+  } else {
+    statusText.textContent = "Đúng tư thế ✅";
+    statusText.style.color = "#27ae60";
+    spine.style.background = "#27ae60";
+    spine.style.transform = "rotate(0deg)";
+  }
+});
+
+/* ===== LƯU THEO PHÚT ===== */
+setInterval(() => {
+  if (angleInput.value < 160) {
+    badTime++;
+    document.getElementById("badTime").textContent = badTime;
+    if (badTime === 15) {
+      alert("Bồ ngồi sai tư thế hơi lâu rồi đó 😭");
+    }
+  } else {
+    goodTime++;
+    document.getElementById("goodTime").textContent = goodTime;
+  }
+
+  saveToday();
+  renderHistory();
+  renderChart();
+}, 60000);
+
+/* ===== LƯU DATA ===== */
+function saveToday() {
+  const today = new Date().toLocaleDateString();
+  localStorage.setItem(today, JSON.stringify({ goodTime, badTime }));
+}
+
+/* ===== LỊCH SỬ ===== */
+function renderHistory() {
+  const tbody = document.getElementById("historyTable");
+  tbody.innerHTML = "";
+
+  Object.keys(localStorage).forEach(key => {
+    if (key.includes("/")) {
+      const data = JSON.parse(localStorage.getItem(key));
+      const row = `
+        <tr>
+          <td>${key}</td>
+          <td>${data.goodTime}</td>
+          <td>${data.badTime}</td>
+        </tr>`;
+      tbody.innerHTML += row;
+    }
+  });
+}
+
+/* ===== BIỂU ĐỒ ===== */
+let chart;
+function renderChart() {
+  const labels = [];
+  const badData = [];
+
+  Object.keys(localStorage).forEach(key => {
+    if (key.includes("/")) {
+      const data = JSON.parse(localStorage.getItem(key));
+      labels.push(key);
+      badData.push(data.badTime);
+    }
+  });
+
+  if (chart) chart.destroy();
+
+  chart = new Chart(document.getElementById("postureChart"), {
+    type: "line",
+    data: {
+      labels: labels,
+      datasets: [{
+        label: "Thời gian sai tư thế (phút)",
+        data: badData,
+        borderColor: "#e74c3c",
+        tension: 0.3
+      }]
+    }
+  });
+}
+
+/* ===== ĐĂNG XUẤT ===== */
+function logout() {
+  localStorage.removeItem("user");
+  window.location.href = "login.html";
+}
+
+renderHistory();
+renderChart();
+</script>
+
+</body>
+</html>
+
+
